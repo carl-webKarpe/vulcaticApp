@@ -3,9 +3,8 @@ import { AccessibilityInfo, Animated, Easing, Platform } from 'react-native';
 
 export const native = Platform.OS !== 'web';
 
-/** A value that goes 0 → 1 forever (and back, with `pingPong`). Stays at 0 when the phone asks for less motion. */
-export function useLoop(duration: number, pingPong = false) {
-  const value = useRef(new Animated.Value(0)).current;
+/** Shared reduce-motion hook. Starts true (calm) until OS setting resolves. */
+export function useReduceMotion() {
   const [calm, setCalm] = useState(true);
 
   useEffect(() => {
@@ -20,8 +19,19 @@ export function useLoop(duration: number, pingPong = false) {
     };
   }, []);
 
+  return calm;
+}
+
+/** A value that goes 0 → 1 forever (and back, with `pingPong`). Stays at 0 when the phone asks for less motion. */
+export function useLoop(duration: number, pingPong = false) {
+  const value = useRef(new Animated.Value(0)).current;
+  const calm = useReduceMotion();
+
   useEffect(() => {
-    if (calm) return value.setValue(0);
+    if (calm) {
+      value.setValue(0);
+      return;
+    }
     const to = (toValue: number) =>
       Animated.timing(value, { toValue, duration, easing: pingPong ? Easing.inOut(Easing.sin) : Easing.linear, useNativeDriver: native });
     const loop = Animated.loop(pingPong ? Animated.sequence([to(1), to(0)]) : to(1));

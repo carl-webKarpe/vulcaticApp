@@ -14,6 +14,18 @@ export function jobStats(jobs: Counted[], now = new Date()) {
   const since = now.getTime() - 30 * 86_400_000;
   const answered = jobs.filter((j) => j.responded_at && Date.parse(j.created_at) >= since);
   const accepted = answered.filter((j) => j.status !== 'declined').length;
+
+  const replyMins = answered
+    .map((j) => (Date.parse(j.responded_at!) - Date.parse(j.created_at)) / 60_000)
+    .filter((m) => Number.isFinite(m) && m >= 0);
+  const avgReplyMin = replyMins.length
+    ? Math.max(1, Math.round(replyMins.reduce((a, b) => a + b, 0) / replyMins.length))
+    : null;
+
+  const monthCompleted = jobs.filter(
+    (j) => (j.status === 'done' || j.status === 'paid') && Date.parse(j.created_at) >= since,
+  ).length;
+
   return {
     perDay,
     today: perDay[6],
@@ -21,5 +33,7 @@ export function jobStats(jobs: Counted[], now = new Date()) {
     answered: answered.length,
     /** null until at least one request was answered. */
     acceptance: answered.length ? Math.round((accepted / answered.length) * 100) : null,
+    avgReplyMin,
+    monthCompleted,
   };
 }

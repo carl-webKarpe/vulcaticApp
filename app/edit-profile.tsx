@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -11,7 +12,8 @@ import { TextField } from '@/components/TextField';
 import { useAuth } from '@/lib/auth';
 import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
-import { getPrivateDetails, saveAvatar, savePrivateDetails } from '@/lib/profile';
+import { getPrivateDetails, saveAvatar, saveGcashQr, savePrivateDetails } from '@/lib/profile';
+import { avatarUrl } from '@/lib/supabase';
 import { useTheme } from '@/lib/theme';
 
 const tooShort = (number: string) => number.trim() !== '' && number.replace(/\D/g, '').length < 7;
@@ -24,6 +26,8 @@ export default function EditProfile() {
   const [fullName, setFullName] = useState('');
   const [mobile, setMobile] = useState('');
   const [gcash, setGcash] = useState('');
+  const [gcashQrPath, setGcashQrPath] = useState<string | null>(null);
+  const [newQrUri, setNewQrUri] = useState<string | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -40,6 +44,7 @@ export default function EditProfile() {
         setFullName(d.full_name ?? '');
         setMobile(d.mobile ?? '');
         setGcash(d.gcash ?? '');
+        setGcashQrPath(d.gcash_qr_path ?? null);
         setLoaded(true);
       })
       .catch((e) => active && setError(friendlyError(e)));
@@ -58,16 +63,23 @@ export default function EditProfile() {
     if (!result.canceled) setPhoto(result.assets[0].uri);
   };
 
+  const pickQr = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
+    if (!result.canceled && result.assets[0]) setNewQrUri(result.assets[0].uri);
+  };
+
   const save = async () => {
     if (!userId) return;
     if (tooShort(mobile) || tooShort(gcash)) return setError('That phone number looks too short.');
     setError(null);
     setSaving(true);
     try {
+      const nextQrPath = newQrUri ? await saveGcashQr(userId, newQrUri) : gcashQrPath;
       await savePrivateDetails(userId, {
         full_name: fullName.trim() || null,
         mobile: mobile.trim() || null,
         gcash: gcash.trim() || null,
+        ...(nextQrPath !== undefined ? { gcash_qr_path: nextQrPath } : {}),
       });
       if (photo) {
         await saveAvatar(userId, photo);
@@ -108,7 +120,36 @@ export default function EditProfile() {
         <TextField label="Full name" icon="person-outline" placeholder="e.g. Jose Dela Cruz" value={fullName} onChangeText={setFullName} maxLength={80} autoCapitalize="words" />
         <TextField label="Mobile number" icon="call-outline" placeholder="0917 123 4567" keyboardType="phone-pad" value={mobile} onChangeText={setMobile} maxLength={30} />
         {isOwner && (
-          <TextField label="GCash number" icon="wallet-outline" placeholder="0917 123 4567" keyboardType="phone-pad" value={gcash} onChangeText={setGcash} maxLength={30} />
+          <>
+            <TextField label="GCash number" icon="wallet-outline" placeholder="0917 123 4567" keyboardType="phone-pad" value={gcash} onChangeText={setGcash} maxLength={30} />
+            <View style={[styles.qrBox, { backgroundColor: t.card, borderColor: t.border }]}>
+              <Text style={[styles.qrTitle, { color: t.text, fontFamily: t.fonts.semibold }]}>GCash QR Code (for customers to scan)</Text>
+              {(newQrUri || gcashQrPath) ? (
+                <View style={styles.qrPreview}>
+                  <Image
+                    source={{ uri: newQrUri ?? avatarUrl(gcashQrPath)! }}
+                    style={[styles.qrImage, { backgroundColor: t.surface }]}
+                    contentFit="contain"
+                  />
+                  <View style={styles.flex}>
+                    <Button title="Change QR" variant="outline" icon="qr-code-outline" onPress={pickQr} />
+                    <View style={{ height: 8 }} />
+                    <Button
+                      title="Remove QR"
+                      variant="ghost"
+                      icon="trash-outline"
+                      onPress={() => {
+                        setNewQrUri(null);
+                        setGcashQrPath(null);
+                      }}
+                    />
+                  </View>
+                </View>
+              ) : (
+                <Button title="Upload GCash QR Code" variant="outline" icon="qr-code-outline" onPress={pickQr} />
+              )}
+            </View>
+          </>
         )}
         <Text style={[styles.note, { color: t.muted }]}>
           {isOwner
@@ -129,4 +170,8 @@ const styles = StyleSheet.create({
   photo: { alignItems: 'center' },
   row: { flexDirection: 'row', gap: 10 },
   note: { fontSize: 14, lineHeight: 20 },
+  qrBox: { borderRadius: 14, borderWidth: 1, padding: 14, gap: 10 },
+  qrTitle: { fontSize: 13.5, fontWeight: '600' },
+  qrPreview: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  qrImage: { width: 110, height: 110, borderRadius: 12 },
 });

@@ -2,35 +2,38 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
-import { Hero, IconBadge } from '@/components/Hero';
-import { Pulse } from '@/components/Pulse';
 import { Notice } from '@/components/Notice';
+import { TextField } from '@/components/TextField';
+import { SkeletonList } from '@/components/SkeletonCard';
 import { useAuth } from '@/lib/auth';
 import { confirm } from '@/lib/confirm';
 import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
 import { deletePlace, getMyPlace, isInSiargao, openStatus, patchPlace, peso, SERVICE_KEYS, SERVICES, type Place } from '@/lib/places';
-import { useTheme, type TintName } from '@/lib/theme';
+import { useTheme } from '@/lib/theme';
 
-/** Shop and Vulcator owners: switch open/available on or off, and look after their own pin. */
+/** Shop and Vulcator owners: sleek Online/Offline bar, GPS pin update, and service rates. */
 export default function MyPlace() {
   const t = useTheme();
   const { profile, refreshProfile } = useAuth();
   const userId = profile?.id;
   const isShop = profile?.role === 'shop';
   const [place, setPlace] = useState<Place | null | undefined>(undefined);
+  const [noteDraft, setNoteDraft] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
 
   const load = useCallback(async () => {
     if (!userId) return;
     try {
-      setPlace(await getMyPlace(userId));
+      const p = await getMyPlace(userId);
+      setPlace(p);
+      setNoteDraft(p?.status_note ?? '');
       setMessage(null);
     } catch (e) {
       setMessage({ text: friendlyError(e), kind: 'error' });
@@ -58,7 +61,6 @@ export default function MyPlace() {
     }
   };
 
-  // A Vulcator or shop account needs the admin's OK before it can choose a spot.
   if (profile && profile.status !== 'approved')
     return (
       <View>
@@ -86,7 +88,7 @@ export default function MyPlace() {
     return message ? (
       <EmptyState title="Couldn't load" message={message.text} actionTitle="Try again" onAction={load} />
     ) : (
-      <ActivityIndicator style={styles.loading} size="large" color={t.accent} />
+      <SkeletonList />
     );
 
   if (!place)
@@ -101,8 +103,17 @@ export default function MyPlace() {
     );
 
   const on = openStatus(place) === true;
-  const onText = isShop ? 'OPEN' : 'AVAILABLE';
-  const offText = isShop ? 'CLOSED' : 'OFF';
+  const hasPrices = SERVICE_KEYS.some((k) => place.prices[k]);
+  const pricedServices = SERVICE_KEYS.filter((k) => place.prices[k]);
+  const since = place.status_updated_at ?? place.updated_at;
+  const minsLeft = on ? Math.max(0, Math.round((12 * 3600_000 - (Date.now() - Date.parse(since))) / 60_000)) : 0;
+  const timeLeftLabel = minsLeft >= 60 ? `${Math.floor(minsLeft / 60)}h ${minsLeft % 60}m` : `${minsLeft}m`;
+
+  const toggleOnline = () =>
+    run('status', async () => {
+      setPlace(await patchPlace(place.id, { is_open: !on }));
+      return null;
+    });
 
   const updateLocation = () =>
     run('location', async () => {
@@ -127,121 +138,232 @@ export default function MyPlace() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-
-      <Hero>
-        <View style={styles.photo}>
-          <View style={styles.ring}>
-            <Avatar name={place.name} path={profile?.avatar_url} size={84} />
+      {/* Grab-Driver-style Online / Offline toggle bar */}
+      <Pressable
+        onPress={toggleOnline}
+        disabled={!!busy}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: on, busy: busy === 'status' }}
+        accessibilityLabel={isShop ? 'Shop is open' : 'I am available'}
+        style={[styles.card, { backgroundColor: t.card, borderColor: on ? t.primary : t.border }]}
+      >
+        <View style={styles.switchRow}>
+          <View style={styles.flex}>
+            <View style={styles.statusHead}>
+              <View style={[styles.dot, { backgroundColor: on ? t.primary : t.muted }]} />
+              <Text style={[styles.statusTitle, { color: t.text, fontFamily: t.fonts.bold }]}>
+                {on ? (isShop ? 'Open · Ready for customers' : 'Online · Ready for requests') : isShop ? 'Closed' : 'Offline'}
+              </Text>
+            </View>
+            <Text style={[styles.statusSub, { color: t.muted, fontFamily: t.fonts.regular }]}>
+              {on ? `Visible to riders · ${timeLeftLabel} left before auto-off` : 'Switch on when you start working'}
+            </Text>
+            {on && (
+              <Pressable
+                onPress={() =>
+                  run('renew', async () => {
+                    setPlace(await patchPlace(place.id, { is_open: true }));
+                    return 'Online timer renewed for 12 more hours.';
+                  })
+                }
+                disabled={!!busy}
+                style={{ marginTop: 6, alignSelf: 'flex-start' }}
+              >
+                <Text style={{ color: t.accent, fontSize: 12.5, fontFamily: t.fonts.bold }}>
+                  ↻ Renew 12h online
+                </Text>
+              </Pressable>
+            )}
           </View>
-        </View>
-        <Text style={[styles.name, { color: t.onHero }]}>{place.name}</Text>
-        {place.approved && (
-          <View style={styles.verified}>
-            <Ionicons name="shield-checkmark" size={18} color={t.onHero} />
-            <Text style={[styles.verifiedText, { color: t.onHero }]}>Verified</Text>
-          </View>
-        )}
-        <Pulse color={t.sun} radius={24} on={on}>
-        <Pressable
-          onPress={() =>
-            run('status', async () => {
-              setPlace(await patchPlace(place.id, { is_open: !on }));
-              return null;
-            })
-          }
-          disabled={!!busy}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: on, busy: busy === 'status' }}
-          accessibilityLabel={isShop ? 'Shop is open' : 'I am available'}
-          style={({ pressed }) => [
-            styles.toggle,
-            { backgroundColor: on ? t.sun : t.card },
-            pressed && { opacity: 0.8 },
-          ]}
-        >
           {busy === 'status' ? (
-            <ActivityIndicator size="large" color={on ? t.onSun : t.text} />
+            <ActivityIndicator color={t.primary} />
           ) : (
-            <Ionicons name={on ? 'sunny' : 'moon'} size={44} color={on ? t.onSun : t.muted} />
+            <Switch
+              value={on}
+              onValueChange={toggleOnline}
+              disabled={!!busy}
+              trackColor={{ false: t.border, true: t.primary }}
+              thumbColor="#FFFFFF"
+            />
           )}
-          <Text style={[styles.toggleText, { color: on ? t.onSun : t.text }]}>{on ? onText : offText}</Text>
-          <Text style={[styles.toggleHint, { color: on ? t.onSun : t.text }]}>Tap to switch to {on ? offText : onText}</Text>
-        </Pressable>
-        </Pulse>
-        <Text style={[styles.note, { color: t.onHero }]}>
-          {onText} is shown for 12 hours. Switch it on again each day you work.
-        </Text>
-      </Hero>
+        </View>
+      </Pressable>
+
+      {on && (
+        <View style={[styles.card, { backgroundColor: t.card, borderColor: place.is_busy ? t.sun : t.border }]}>
+          <View style={styles.switchRow}>
+            <View style={styles.flex}>
+              <Text style={[styles.statusTitle, { color: t.text, fontFamily: t.fonts.bold }]}>
+                {place.is_busy ? 'Busy on another job' : 'Available right now'}
+              </Text>
+              <Text style={[styles.statusSub, { color: t.muted, marginLeft: 0 }]}>
+                Turn on when you are tied up for a few minutes
+              </Text>
+            </View>
+            <Switch
+              value={!!place.is_busy}
+              onValueChange={() =>
+                run('busy', async () => {
+                  setPlace(await patchPlace(place.id, { is_busy: !place.is_busy }));
+                  return null;
+                })
+              }
+              disabled={!!busy}
+              trackColor={{ false: t.border, true: t.sun }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+          <View style={[styles.divider, { backgroundColor: t.border }]} />
+          <TextField
+            label="Quick status / stock note (optional)"
+            icon="pricetag-outline"
+            placeholder="e.g. Out of 17&quot; inner tubes today"
+            value={noteDraft}
+            onChangeText={setNoteDraft}
+            maxLength={100}
+            autoCapitalize="sentences"
+          />
+          <Button
+            title="Save note"
+            variant="outline"
+            icon="checkmark"
+            loading={busy === 'note'}
+            disabled={!!busy}
+            onPress={() =>
+              run('note', async () => {
+                setPlace(await patchPlace(place.id, { status_note: noteDraft.trim() || null }));
+                return 'Status note updated.';
+              })
+            }
+          />
+        </View>
+      )}
 
       {!place.approved && (
         <View style={[styles.waiting, { backgroundColor: t.accentSoft }]}>
-          <Ionicons name="time" size={24} color={t.accent} />
-          <Text style={[styles.waitingText, { color: t.text }]}>Waiting for approval. Customers can't see you yet.</Text>
+          <Ionicons name="time" size={22} color={t.accent} />
+          <Text style={[styles.waitingText, { color: t.text }]}>Waiting for admin approval. Customers can't see you yet.</Text>
+        </View>
+      )}
+
+      {!hasPrices && (
+        <View style={[styles.priceGuard, { backgroundColor: t.tints.amber.bg }]}>
+          <View style={styles.priceGuardRow}>
+            <Ionicons name="pricetag" size={20} color={t.tints.amber.fg} />
+            <Text style={[styles.waitingText, { color: t.text }]}>
+              Add at least one service price so customers can see your Request button.
+            </Text>
+          </View>
+          <Button
+            title="Add service prices"
+            icon="add-circle-outline"
+            variant="sun"
+            onPress={() => router.push({ pathname: '/place-form', params: { id: String(place.id) } })}
+          />
         </View>
       )}
 
       {message && <Notice kind={message.kind} text={message.text} />}
 
-      {!isShop && (
-        <>
-          <Button title="Update my location" icon="locate" onPress={updateLocation} loading={busy === 'location'} disabled={!!busy} />
-          <Text style={[styles.note, { color: t.muted }]}>
-            Your location is sent only when you tap this button. Everyone can see your pin.
-          </Text>
-        </>
-      )}
-
+      {/* Provider identity + GPS pin update */}
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
-        <Detail icon="call" tint="green" text={place.phone ?? 'No phone number yet'} />
-        <Detail icon="location" tint="coral" text={place.address ?? 'No address yet'} />
-        <Detail icon="time" tint="blue" text={place.hours ?? 'No hours yet'} />
-        {SERVICE_KEYS.filter((k) => place.prices[k]).map((k) => (
-          <Detail key={k} icon="pricetag" tint="amber" text={`${SERVICES[k]}: ${peso(place.prices[k]!)}`} />
-        ))}
-        <Button title="Edit photo & GCash" icon="camera-outline" variant="outline" onPress={() => router.push('/edit-profile')} />
-        <Button
-          title="Edit details & prices"
-          icon="create-outline"
-          variant="outline"
-          onPress={() => router.push({ pathname: '/place-form', params: { id: String(place.id) } })}
-        />
-        <Button
-          title="Change my spot on the map"
-          icon="map-outline"
-          variant="outline"
-          onPress={() => router.navigate({ pathname: '/', params: { pick: String(place.id) } })}
-        />
+        <View style={styles.profileRow}>
+          <Avatar name={place.name} path={profile?.avatar_url} size={52} />
+          <View style={styles.flex}>
+            <View style={styles.nameRow}>
+              <Text style={[styles.name, { color: t.text, fontFamily: t.fonts.bold }]} numberOfLines={1}>
+                {place.name}
+              </Text>
+              {place.approved && <Ionicons name="checkmark-circle" size={18} color={t.primary} />}
+            </View>
+            <Text style={[styles.sub, { color: t.muted, fontFamily: t.fonts.regular }]} numberOfLines={1}>
+              {place.phone ?? 'No phone yet'} {place.address ? `· ${place.address}` : ''}
+            </Text>
+          </View>
+        </View>
+        {!isShop && (
+          <Button
+            title="Update my GPS location"
+            icon="locate"
+            variant="outline"
+            onPress={updateLocation}
+            loading={busy === 'location'}
+            disabled={!!busy}
+          />
+        )}
       </View>
+
+      {/* Clean Service Rates card */}
+      <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
+        <Text style={[styles.sectionTitle, { color: t.text, fontFamily: t.fonts.bold }]}>Service Rates</Text>
+        {pricedServices.length === 0 ? (
+          <Text style={[styles.sub, { color: t.muted }]}>No service prices added yet.</Text>
+        ) : (
+          pricedServices.map((k, idx) => (
+            <View key={k}>
+              {idx > 0 && <View style={[styles.divider, { backgroundColor: t.border }]} />}
+              <View style={styles.rateRow}>
+                <Text style={[styles.rateName, { color: t.text, fontFamily: t.fonts.medium }]}>{SERVICES[k]}</Text>
+                <Text style={[styles.ratePrice, { color: t.text, fontFamily: t.fonts.extrabold }]}>
+                  {peso(place.prices[k]!)}
+                </Text>
+              </View>
+            </View>
+          ))
+        )}
+        <View style={[styles.divider, { backgroundColor: t.border }]} />
+        <Pressable
+          onPress={() => router.push({ pathname: '/place-form', params: { id: String(place.id) } })}
+          style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.65 }]}
+        >
+          <Text style={[styles.linkText, { color: t.text, fontFamily: t.fonts.semibold }]}>Edit details & prices</Text>
+          <Ionicons name="chevron-forward" size={18} color={t.muted} />
+        </Pressable>
+        <View style={[styles.divider, { backgroundColor: t.border }]} />
+        <Pressable
+          onPress={() => router.navigate({ pathname: '/', params: { pick: String(place.id) } })}
+          style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.65 }]}
+        >
+          <Text style={[styles.linkText, { color: t.text, fontFamily: t.fonts.semibold }]}>Change my spot on the map</Text>
+          <Ionicons name="chevron-forward" size={18} color={t.muted} />
+        </Pressable>
+        <View style={[styles.divider, { backgroundColor: t.border }]} />
+        <Pressable
+          onPress={() => router.push('/edit-profile')}
+          style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.65 }]}
+        >
+          <Text style={[styles.linkText, { color: t.text, fontFamily: t.fonts.semibold }]}>Edit photo & GCash</Text>
+          <Ionicons name="chevron-forward" size={18} color={t.muted} />
+        </Pressable>
+      </View>
+
       <Button title="Remove from the map" icon="trash-outline" variant="ghost" onPress={remove} loading={busy === 'remove'} disabled={!!busy} />
     </ScrollView>
   );
 }
 
-function Detail({ icon, tint, text }: { icon: keyof typeof Ionicons.glyphMap; tint: TintName; text: string }) {
-  const t = useTheme();
-  return (
-    <View style={styles.detail}>
-      <IconBadge icon={icon} tint={tint} size={40} />
-      <Text style={[styles.detailText, { color: t.text }]}>{text}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  loading: { marginTop: 64 },
-  container: { padding: 16, gap: 16, width: '100%', maxWidth: 600, alignSelf: 'center', paddingBottom: 40 },
-  waiting: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 16 },
-  waitingText: { flex: 1, fontSize: 16, fontWeight: '600', lineHeight: 22 },
-  card: { borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, padding: 16, gap: 12 },
-  photo: { alignItems: 'center' },
-  verified: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  ring: { padding: 4, borderRadius: 50, backgroundColor: '#FFFFFF' },
-  verifiedText: { fontSize: 15, fontWeight: '800' },
-  name: { fontSize: 24, fontWeight: '800', textAlign: 'center' },
-  toggle: { borderRadius: 24, padding: 20, alignItems: 'center', gap: 4, minHeight: 150, justifyContent: 'center' },
-  toggleText: { fontSize: 28, fontWeight: '800' },
-  toggleHint: { fontSize: 15 },
-  note: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
-  detail: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  detailText: { flex: 1, fontSize: 16 },
+  flex: { flex: 1 },
+  container: { padding: 16, gap: 12, width: '100%', maxWidth: 600, alignSelf: 'center', paddingBottom: 40 },
+  card: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 12 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  statusHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dot: { width: 9, height: 9, borderRadius: 5 },
+  statusTitle: { fontSize: 15, fontWeight: '700' },
+  statusSub: { fontSize: 12.5, marginTop: 2, marginLeft: 17 },
+  waiting: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14 },
+  waitingText: { flex: 1, fontSize: 14, fontWeight: '600', lineHeight: 20 },
+  priceGuard: { padding: 14, borderRadius: 16, gap: 10 },
+  priceGuardRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  name: { fontSize: 17, fontWeight: '700' },
+  sub: { fontSize: 13, marginTop: 2 },
+  sectionTitle: { fontSize: 16, fontWeight: '700' },
+  divider: { height: StyleSheet.hairlineWidth },
+  rateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 },
+  rateName: { fontSize: 14 },
+  ratePrice: { fontSize: 14, fontWeight: '800' },
+  linkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 },
+  linkText: { fontSize: 14, fontWeight: '600' },
 });

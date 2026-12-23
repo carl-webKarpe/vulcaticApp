@@ -8,7 +8,7 @@ import { MAPLIBRE_CSS, MAPLIBRE_JS } from './maplibreBundle';
  * The map runs inside a WebView using MapLibre GL JS (open source) with free
  * OpenFreeMap tiles built from OpenStreetMap data: no API key, no usage limits.
  *
- * Messages in  (from the app):  places, me, select, focus, resetView, pickMode, view3d
+ * Messages in  (from the app):  places, me, select, focus, resetView, pickMode, view3d, nightMode
  * Messages out (to the app):    ready, select, tap, center, error
  */
 // Colorful in dark mode too: the dark styles were too dim to read outdoors. Has 3D buildings up close.
@@ -73,6 +73,8 @@ export function buildMapHtml() {
         animation: pulse 2s infinite; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(26,115,232,.5); } 70% { box-shadow: 0 0 0 16px rgba(26,115,232,0); } 100% { box-shadow: 0 0 0 0 rgba(26,115,232,0); } }
   .maplibregl-ctrl-attrib { font-size: 10px; }
+  body.night, body.night #map { background: #0B1422; }
+  body.night .maplibregl-canvas { filter: invert(90%) hue-rotate(180deg) brightness(92%) contrast(92%); }
   .maplibregl-ctrl-bottom-left { bottom: 76px; max-width: calc(100% - 76px); } /* keep the map credit above the bottom button */
   #fail { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 24px;
           color: #444; font-size: 15px; background: #eef2f4; }
@@ -81,7 +83,7 @@ export function buildMapHtml() {
 <body>
 <div id="map"></div>
 <div id="cross"></div>
-<div id="fail">Couldn't load the map.<br/>Check your internet connection.</div>
+<div id="fail">Couldn't load the map.<br/>Please try again in a moment.</div>
 <script>
 (function () {
   var C = ${JSON.stringify(config)};
@@ -260,6 +262,30 @@ export function buildMapHtml() {
     if (m.type === 'resetView') map.fitBounds(C.bounds, { padding: 30, duration: 800 });
     if (m.type === 'pickMode' && picking !== !!m.on) { picking = !!m.on; document.body.classList.toggle('picking', picking); applyView(); }
     if (m.type === 'view3d' && want3d !== !!m.on) { want3d = !!m.on; applyView(); }
+    if (m.type === 'nightMode') document.body.classList.toggle('night', !!m.on);
+    if (m.type === 'route') {
+      var data = m.from && m.to
+        ? { type: 'Feature', geometry: { type: 'LineString', coordinates: [[m.from.lng, m.from.lat], [m.to.lng, m.to.lat]] } }
+        : { type: 'FeatureCollection', features: [] };
+      if (map.getSource('route-line')) {
+        map.getSource('route-line').setData(data);
+      } else if (map.isStyleLoaded()) {
+        map.addSource('route-line', { type: 'geojson', data: data });
+        map.addLayer({
+          id: 'route-line-layer',
+          type: 'line',
+          source: 'route-line',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': C.green, 'line-width': 4, 'line-dasharray': [2, 1.5] }
+        });
+      }
+      if (m.from && m.to) {
+        var rb = new maplibregl.LngLatBounds();
+        rb.extend([m.from.lng, m.from.lat]);
+        rb.extend([m.to.lng, m.to.lat]);
+        map.fitBounds(rb, { padding: 48, maxZoom: 15.5, duration: 700 });
+      }
+    }
   };
   window.addEventListener('message', function (e) {
     var d = e.data;

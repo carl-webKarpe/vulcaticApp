@@ -4,10 +4,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import { avatarUrl } from '@/lib/supabase';
 import { useTheme } from '@/lib/theme';
 
-type Props = { name: string; path?: string | null; uri?: string | null; size?: number };
+type Props = { name: string; path?: string | null; uri?: string | null; size?: number; geckoFallback?: boolean };
 
-/** Round photo, or the first letter of the username. `uri` is a photo picked but not saved yet. */
-export function Avatar({ name, path, uri, size = 36 }: Props) {
+/** Round photo, Gecko mascot fallback, or the first letter of the username. `uri` is a photo picked but not saved yet. */
+export function Avatar({ name, path, uri, size = 36, geckoFallback = false }: Props) {
   const t = useTheme();
   const photo = uri ?? avatarUrl(path);
   return (
@@ -17,9 +17,13 @@ export function Avatar({ name, path, uri, size = 36 }: Props) {
         { width: size, height: size, borderRadius: size / 2, backgroundColor: t.accentSoft, borderColor: t.accent },
       ]}
     >
-      <Text style={[styles.letter, { color: t.accent, fontSize: size * 0.42 }]}>
-        {(name.charAt(0) || '?').toUpperCase()}
-      </Text>
+      {!photo && geckoFallback ? (
+        <Image source={require('@/assets/images/gecko-head.png')} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} />
+      ) : (
+        <Text style={[styles.letter, { color: t.accent, fontSize: size * 0.42 }]}>
+          {(name.charAt(0) || '?').toUpperCase()}
+        </Text>
+      )}
       {photo && <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} />}
     </View>
   );

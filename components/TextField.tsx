@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { forwardRef, useState, type ComponentRef } from 'react';
+import { forwardRef, useImperativeHandle, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { useTheme } from '@/lib/theme';
@@ -19,23 +19,28 @@ export const TextField = forwardRef<TextFieldRef, Props>(function TextField(
   ref,
 ) {
   const t = useTheme();
+  const inputRef = useRef<TextFieldRef>(null);
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(true);
 
+  useImperativeHandle(ref, () => inputRef.current as TextFieldRef, []);
+
   return (
     <View style={styles.wrap}>
-      <Text style={[styles.label, { color: t.muted }]}>{label}</Text>
-      <View
+      <Text style={[styles.label, { color: t.text, fontFamily: t.fonts.semibold }]}>{label}</Text>
+      <Pressable
+        onPress={() => inputRef.current?.focus()}
+        accessible={false}
         style={[
           styles.box,
           { backgroundColor: t.card, borderColor: focused ? t.accent : t.border },
-          rest.multiline && { height: 110 },
-          focused && { borderWidth: 2 },
+          rest.multiline && { height: 104, alignItems: 'flex-start', paddingTop: 12 },
+          focused && { borderWidth: 1.5 },
         ]}
       >
-        {icon && <Ionicons name={icon} size={20} color={focused ? t.accent : t.muted} />}
+        {icon && <Ionicons name={icon} size={20} color={focused ? t.accent : t.muted} style={rest.multiline ? { marginTop: 2 } : undefined} />}
         <TextInput
-          ref={ref}
+          ref={inputRef}
           placeholderTextColor={t.muted}
           secureTextEntry={password && hidden}
           autoCapitalize="none"
@@ -49,18 +54,19 @@ export const TextField = forwardRef<TextFieldRef, Props>(function TextField(
             setFocused(false);
             rest.onBlur?.(e);
           }}
-          style={[styles.input, { color: t.text }, style]}
+          style={[styles.input, { color: t.text, fontFamily: t.fonts.regular }, style]}
         />
         {password && (
           <Pressable
             onPress={() => setHidden((h) => !h)}
-            hitSlop={10}
+            hitSlop={12}
+            accessibilityRole="button"
             accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
           >
             <Ionicons name={hidden ? 'eye-outline' : 'eye-off-outline'} size={22} color={t.muted} />
           </Pressable>
         )}
-      </View>
+      </Pressable>
       {hint && <Text style={[styles.hint, { color: t.muted }]}>{hint}</Text>}
     </View>
   );
@@ -68,16 +74,16 @@ export const TextField = forwardRef<TextFieldRef, Props>(function TextField(
 
 const styles = StyleSheet.create({
   wrap: { gap: 6 },
-  label: { fontSize: 14, fontWeight: '700', marginLeft: 2 },
+  label: { fontSize: 13, fontWeight: '600', marginLeft: 2 },
   box: {
-    height: 52,
-    borderWidth: 1.5,
-    borderRadius: 18,
-    paddingHorizontal: 16,
+    minHeight: 50,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  input: { flex: 1, fontSize: 16, height: '100%', outlineStyle: 'none' } as object,
+  input: { flex: 1, fontSize: 15, paddingVertical: 11, outlineStyle: 'none' } as object,
   hint: { fontSize: 12, marginLeft: 2 },
 });

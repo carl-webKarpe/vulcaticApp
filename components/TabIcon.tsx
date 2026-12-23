@@ -19,15 +19,21 @@ export function TabIcon({ name, focused }: { name: Outlined; focused: boolean })
 export const tabScreenOptions = (t: Theme) => ({
   tabBarActiveTintColor: t.accent,
   tabBarInactiveTintColor: t.muted,
-  tabBarStyle: { backgroundColor: t.card, borderTopColor: t.border, height: 72, paddingTop: 8 },
-  tabBarLabelStyle: { fontSize: 12, fontWeight: '700' as const, marginTop: 2 },
+  tabBarStyle: {
+    backgroundColor: t.card,
+    borderTopWidth: 1,
+    borderTopColor: t.border,
+    height: 68,
+    paddingTop: 6,
+  },
+  tabBarLabelStyle: { fontSize: 11, fontWeight: '600' as const, fontFamily: t.fonts.semibold, marginTop: 2 },
   headerStyle: { backgroundColor: t.background },
-  headerTitleStyle: { color: t.text, fontWeight: '800' as const, fontSize: 20 },
+  headerTitleStyle: { color: t.text, fontWeight: '700' as const, fontFamily: t.fonts.bold, fontSize: 18 },
   headerTitleAlign: 'center' as const,
   headerShadowVisible: false,
   sceneStyle: { backgroundColor: t.background },
 });
 
 const styles = StyleSheet.create({
-  pill: { width: 56, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  pill: { width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
 });

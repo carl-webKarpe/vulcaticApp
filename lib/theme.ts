@@ -1,82 +1,119 @@
 import { useColorScheme } from 'react-native';
 
 /**
- * Vulcatic palette:
- *  - Green #00C853: buttons   - Sky blue #00B4DB: headers   - Yellow #FFC107: the one most important action
- *  - Coral #FF6B6B: shops     - Navy #0B1F2D: text, dark mode   - Light #F8FAFC: background
- * Text on green, blue and yellow is navy: white would be too hard to read there.
+ * Vulcatic design system — 90% neutral surfaces, 10% brand accents:
+ *  - Emerald #00B14F: primary CTAs & live status
+ *  - Warm Amber #FFB300: high-priority roadside CTA
+ *  - Coral #E11D48: vulcanizing shops & critical alerts
+ *  - Slate Ink #0F172A: crisp typography (Plus Jakarta Sans)
  */
 export const brand = {
-  orange: '#FF6B6B',
-  green: '#00C853',
-  ink: '#0B1F2D',
+  orange: '#E11D48',
+  green: '#00B14F',
+  ink: '#0F172A',
+};
+
+export const fonts = {
+  regular: 'PlusJakartaSans_400Regular',
+  medium: 'PlusJakartaSans_500Medium',
+  semibold: 'PlusJakartaSans_600SemiBold',
+  bold: 'PlusJakartaSans_700Bold',
+  extrabold: 'PlusJakartaSans_800ExtraBold',
 };
 
 type Tint = { bg: string; fg: string };
 export type TintName = 'green' | 'coral' | 'amber' | 'blue';
 type Gradient = [string, string, string];
+type Gradient2 = [string, string];
+
+/** Subtle elevation for cards and sheets. */
+const shadow = (color: string, opacity: number, radius: number, y: number, elevation: number) => ({
+  shadowColor: color,
+  shadowOpacity: opacity,
+  shadowRadius: radius,
+  shadowOffset: { width: 0, height: y },
+  elevation,
+});
 
 const light = {
   scheme: 'light' as 'light' | 'dark',
-  background: '#F8FAFC',
+  fonts,
+  background: '#F5F7F9',
   card: '#FFFFFF',
-  text: '#0B1F2D',
-  muted: '#4A6072',
-  border: '#D5E6EF',
-  skeleton: '#E4EFF5',
-  /** Fill color for buttons, with onPrimary text. */
-  primary: '#00C853',
-  onPrimary: '#0B1F2D',
-  /** Green dark enough for text and icons (links). */
-  accent: '#00713A',
-  accentSoft: '#D3F8E1',
-  sun: '#FFC107',
-  onSun: '#0B1F2D',
-  success: '#00713A',
-  successSoft: '#D3F8E1',
-  danger: '#C62828',
-  dangerSoft: '#FFE9E9',
-  /** Big colored headers, with onHero text. */
-  hero: ['#5AD8F5', '#00B4DB', '#00C853'] as Gradient,
-  onHero: '#0B1F2D',
-  /** Moving island scene. */
-  sky: ['#2E9BEA', '#5CD0F8', '#C9F3FF'] as Gradient,
-  sea: ['#00B4DB', '#12CDBF'],
+  surface: '#F0F3F6',
+  text: '#0F172A',
+  muted: '#64748B',
+  border: '#E2E8F0',
+  skeleton: '#E8EDF2',
+  primary: '#00B14F',
+  onPrimary: '#FFFFFF',
+  primaryGradient: ['#00B14F', '#009E44'] as Gradient2,
+  sunGradient: ['#FFB300', '#F59E0B'] as Gradient2,
+  accent: '#008E3F',
+  accentSoft: '#ECFDF5',
+  sun: '#FFB300',
+  onSun: '#0F172A',
+  success: '#008E3F',
+  successSoft: '#ECFDF5',
+  danger: '#E11D48',
+  dangerSoft: '#FFF1F2',
+  shadows: {
+    card: shadow('#0F172A', 0.04, 10, 2, 1),
+    float: shadow('#0F172A', 0.1, 16, 4, 6),
+    primary: shadow('#0F172A', 0.08, 8, 2, 2),
+    sun: shadow('#0F172A', 0.08, 8, 2, 2),
+  },
+  hero: ['#0F3D2E', '#0D5A3E', '#008E44'] as Gradient,
+  onHero: '#FFFFFF',
+  onHeroMuted: 'rgba(255,255,255,0.84)',
+  sky: ['#0F3D2E', '#0D5A3E', '#008E44'] as Gradient,
+  sea: ['#00B14F', '#0D9488'],
   tints: {
-    green: { bg: '#D3F8E1', fg: '#00713A' },
-    coral: { bg: '#FFE1E1', fg: '#A82A2A' },
-    amber: { bg: '#FFF1C2', fg: '#7A5200' },
-    blue: { bg: '#D3F1FB', fg: '#00587A' },
+    green: { bg: '#ECFDF5', fg: '#047857' },
+    coral: { bg: '#FFF1F2', fg: '#BE123C' },
+    amber: { bg: '#FFFBEB', fg: '#B45309' },
+    blue: { bg: '#F0F9FF', fg: '#0369A1' },
   } as Record<TintName, Tint>,
 };
 
 const dark: typeof light = {
   scheme: 'dark',
-  background: '#0B1F2D',
-  card: '#12304A',
+  fonts,
+  background: '#0D131F',
+  card: '#161E2E',
+  surface: '#1E283C',
   text: '#F8FAFC',
-  muted: '#A9C2D2',
-  border: '#22486A',
-  skeleton: '#1A3D5C',
-  primary: '#00C853',
-  onPrimary: '#0B1F2D',
-  accent: '#3DEB8B',
-  accentSoft: '#0E4A3A',
-  sun: '#FFC107',
-  onSun: '#0B1F2D',
-  success: '#3DEB8B',
-  successSoft: '#0E4A3A',
-  danger: '#FF9A9A',
-  dangerSoft: '#4A2430',
-  hero: ['#0A4A78', '#07607E', '#0A6B4E'],
+  muted: '#94A3B8',
+  border: '#26324A',
+  skeleton: '#1E293B',
+  primary: '#00B14F',
+  onPrimary: '#FFFFFF',
+  primaryGradient: ['#00B14F', '#009E44'],
+  sunGradient: ['#FFB300', '#F59E0B'],
+  accent: '#34D399',
+  accentSoft: '#0D2E23',
+  sun: '#FFB300',
+  onSun: '#0F172A',
+  success: '#34D399',
+  successSoft: '#0D2E23',
+  danger: '#FB7185',
+  dangerSoft: '#351420',
+  shadows: {
+    card: shadow('#000000', 0.2, 10, 2, 2),
+    float: shadow('#000000', 0.35, 16, 4, 8),
+    primary: shadow('#000000', 0.2, 8, 2, 2),
+    sun: shadow('#000000', 0.2, 8, 2, 2),
+  },
+  hero: ['#0A291F', '#0D402E', '#0D613B'],
   onHero: '#F8FAFC',
-  sky: ['#06263F', '#0A4A78', '#1177A0'],
-  sea: ['#075E86', '#0A7A86'],
+  onHeroMuted: 'rgba(248,250,252,0.8)',
+  sky: ['#0A291F', '#0D402E', '#0D613B'],
+  sea: ['#0D613B', '#0F766E'],
   tints: {
-    green: { bg: '#0E4A3A', fg: '#3DEB8B' },
-    coral: { bg: '#52273A', fg: '#FFABAB' },
-    amber: { bg: '#4A3C10', fg: '#FFD454' },
-    blue: { bg: '#0D4668', fg: '#6FDDF7' },
+    green: { bg: '#0D2E23', fg: '#34D399' },
+    coral: { bg: '#351420', fg: '#FDA4AF' },
+    amber: { bg: '#33240B', fg: '#FCD34D' },
+    blue: { bg: '#0C263D', fg: '#38BDF8' },
   },
 };
 

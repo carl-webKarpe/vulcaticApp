@@ -28,12 +28,21 @@ It also runs as a website.
 
 ```
 app/                    screens (Expo Router: the file name is the route)
-  _layout.tsx           login gate: signed out → sign-in, signed in → tabs
+  _layout.tsx           root navigator: guests/customers/owners → tabs, admins → admin
   (auth)/sign-in.tsx    sign in / sign up / forgot password
   reset-password.tsx    choose a new password (opened from the reset email)
-  (tabs)/index.tsx      feed
+  change-password.tsx   change password while signed in
+  edit-profile.tsx      avatar, full name, mobile number and GCash
+  place-form.tsx        add or edit a shop / Vulcator pin and service prices
+  request.tsx           send a roadside / shop service request
+  (tabs)/index.tsx      live map of Siargao
+  (tabs)/my-place.tsx   owner open/available toggle and pin management
+  (tabs)/work.tsx       owner job queue, earnings and ratings
+  (tabs)/requests.tsx   customer active/past requests, GCash and ratings
+  (tabs)/feed.tsx       community feed
   (tabs)/new.tsx        new post
   (tabs)/profile.tsx    profile
+  admin/                admin dashboard, account/pin approvals and account management
 components/             PostCard, PostList, Button, TextField, EmptyState, SkeletonCard…
 lib/                    supabase client, auth, posts, pending uploads, theme, errors
 supabase/migrations/    database tables, security rules, storage bucket
@@ -55,8 +64,8 @@ eas.json                build profiles (preview = APK)
    ```sql
    insert into public.admins (user_id) select id from public.profiles where username = 'YOUR_USERNAME';
    ```
-   Then run `0003_roles_and_owners.sql`, `0004_phone_and_recheck.sql`, `0005_account_approval.sql` and `0006_profiles_photos_services.sql`, `0007_jobs.sql` (account types, shop/Vulcator owners,
-   admin approval, map without login).
+   Then run `0003_roles_and_owners.sql`, `0004_phone_and_recheck.sql`, `0005_account_approval.sql`, `0006_profiles_photos_services.sql`, `0007_jobs.sql` and `0008_hardening_and_status_time.sql` (account types, shop/Vulcator owners,
+   admin approval, map without login, jobs, and suspended-user / open-status hardening).
 6. **For "Forgot password?"**: go to **Authentication → URL Configuration → Redirect URLs** and add:
    - `vulcatic://**` (the installed APK)
    - `exp://**` (testing in Expo Go)

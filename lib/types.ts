@@ -4,11 +4,15 @@ export const ROLE_LABEL: Record<Role, string> = { user: 'User', vulcator: 'Mobil
 export type AccountStatus = 'pending' | 'approved' | 'rejected';
 export const STATUS_LABEL: Record<AccountStatus, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Suspended' };
 
+export type RiderType = 'local' | 'tourist';
+
 export type Profile = {
   id: string;
   username: string;
   role: Role;
   status: AccountStatus;
+  rider_type?: RiderType | null;
+  expo_push_token?: string | null;
   avatar_url: string | null;
   created_at: string;
 };

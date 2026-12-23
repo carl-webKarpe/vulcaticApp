@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useAuth } from './auth';
 import { friendlyError } from './errors';
@@ -34,6 +34,10 @@ export function PendingPostsProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<PendingPost[]>([]);
   const [version, setVersion] = useState(0);
   const counter = useRef(0);
+
+  useEffect(() => {
+    setPending([]);
+  }, [userId]);
 
   const update = (id: string, patch: Partial<PendingPost>) =>
     setPending((cur) => cur.map((p) => (p.id === id ? { ...p, ...patch } : p)));

@@ -61,7 +61,7 @@ export function PostCard({ post, onToggleLike, onDelete }: Props) {
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
+    <View style={[styles.card, t.shadows.card, { backgroundColor: t.card, borderColor: t.border }]}>
       <View style={styles.header}>
         <Avatar name={username} path={post.profiles?.avatar_url} />
         <View style={styles.headerText}>
@@ -145,7 +145,7 @@ export function PendingPostCard({ post, onRetry, onDiscard }: PendingProps) {
   const failed = post.status === 'failed';
 
   return (
-    <View style={[styles.card, { backgroundColor: t.card, borderColor: failed ? t.danger : t.border }]}>
+    <View style={[styles.card, t.shadows.card, { backgroundColor: t.card, borderColor: failed ? t.danger : t.border }]}>
       <View style={styles.header}>
         {failed ? (
           <Ionicons name="alert-circle" size={22} color={t.danger} />
@@ -179,7 +179,7 @@ export function PendingPostCard({ post, onRetry, onDiscard }: PendingProps) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', marginBottom: 16 },
+  card: { borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', marginBottom: 16 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
   headerText: { flex: 1 },
   username: { fontWeight: '700', fontSize: 15 },

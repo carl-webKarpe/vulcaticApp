@@ -41,11 +41,32 @@ export function SkeletonCard() {
   );
 }
 
+/** Compact card placeholder used while Requests / Work / MyPlace load. */
+export function SkeletonList({ count = 3 }: { count?: number }) {
+  const t = useTheme();
+  return (
+    <View style={styles.list}>
+      {Array.from({ length: count }, (_, i) => (
+        <View key={i} style={[styles.rowCard, { backgroundColor: t.card, borderColor: t.border }]}>
+          <View style={[styles.avatar, { backgroundColor: t.skeleton }]} />
+          <View style={styles.rowBody}>
+            <View style={[styles.line, { backgroundColor: t.skeleton, width: '60%' }]} />
+            <View style={[styles.line, { backgroundColor: t.skeleton, width: '85%', height: 10 }]} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  card: { borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', marginBottom: 16 },
+  card: { borderRadius: 16, borderWidth: 1, overflow: 'hidden', marginBottom: 16 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
   avatar: { width: 38, height: 38, borderRadius: 19 },
   line: { height: 12, borderRadius: 6 },
   image: { width: '100%', aspectRatio: 1 },
   footer: { padding: 14, gap: 8 },
+  list: { padding: 16, gap: 12, width: '100%', maxWidth: 600, alignSelf: 'center' },
+  rowCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 16, borderWidth: 1 },
+  rowBody: { flex: 1, gap: 8 },
 });

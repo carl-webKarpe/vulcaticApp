@@ -20,8 +20,10 @@ export function EmptyState({ title, message, actionTitle, onAction }: Props) {
   const t = useTheme();
   return (
     <View style={styles.wrap}>
-      <View style={[styles.glow, { backgroundColor: t.accentSoft }]}>
-        <Image source={require('@/assets/images/gecko.png')} style={styles.gecko} contentFit="contain" />
+      <View style={[styles.ring, { borderColor: t.accentSoft }]}>
+        <View style={[styles.glow, { backgroundColor: t.accentSoft }]}>
+          <Image source={require('@/assets/images/gecko.png')} style={styles.gecko} contentFit="contain" />
+        </View>
       </View>
       <Text style={[styles.title, { color: t.text }]}>{title}</Text>
       <Text style={[styles.message, { color: t.muted }]}>{message}</Text>
@@ -36,9 +38,10 @@ export function EmptyState({ title, message, actionTitle, onAction }: Props) {
 
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', paddingVertical: 32, paddingHorizontal: 24, gap: 8 },
-  glow: { width: 180, height: 180, borderRadius: 90, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  gecko: { width: 110, height: 165 },
-  title: { fontSize: 22, fontWeight: '800', textAlign: 'center' },
+  ring: { padding: 10, borderRadius: 110, borderWidth: 2, borderStyle: 'dashed', marginBottom: 12 },
+  glow: { width: 170, height: 170, borderRadius: 85, alignItems: 'center', justifyContent: 'center' },
+  gecko: { width: 104, height: 156 },
+  title: { fontSize: 22, fontWeight: '800', textAlign: 'center', letterSpacing: -0.2 },
   message: { fontSize: 15, lineHeight: 22, textAlign: 'center', maxWidth: 320 },
   action: { marginTop: 12, minWidth: 180 },
 });

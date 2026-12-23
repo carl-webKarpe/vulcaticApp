@@ -1,8 +1,11 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { Linking } from 'react-native';
 
 import { friendlyError } from './errors';
 import { supabase } from './supabase';
+
+const PLACES_CACHE_KEY = '@vulcatic/places_cache_v1';
 
 export type PlaceKind = 'shop' | 'vulcator';
 
@@ -30,6 +33,8 @@ export type Place = {
   owner_id: string | null;
   approved: boolean;
   is_open: boolean | null;
+  is_busy?: boolean;
+  status_note?: string | null;
   photo_path: string | null;
   /** Price in pesos for each service offered. */
   prices: Partial<Record<ServiceKey, number>>;
@@ -38,6 +43,7 @@ export type Place = {
   shop_visits: boolean | null;
   created_at: string;
   updated_at: string;
+  status_updated_at?: string | null;
 };
 
 export type PlaceInput = Pick<Place, 'name' | 'kind' | 'lat' | 'lng' | 'address' | 'phone' | 'hours' | 'description' | 'prices' | 'roadside' | 'shop_visits'>;
@@ -72,9 +78,9 @@ export function isInSiargao(lat: number, lng: number) {
 const STATUS_HOURS = 12;
 
 /** true = open/available, false = closed/off, null = unknown or too old to trust. */
-export function openStatus(p: Pick<Place, 'is_open' | 'updated_at'>, now = Date.now()): boolean | null {
-  // shortcut: any edit refreshes updated_at, add a status_at column if edits make old statuses look fresh.
-  if (p.is_open === true && now - Date.parse(p.updated_at) > STATUS_HOURS * 3600_000) return null;
+export function openStatus(p: Pick<Place, 'is_open' | 'updated_at' | 'status_updated_at'>, now = Date.now()): boolean | null {
+  const since = p.status_updated_at ?? p.updated_at;
+  if (p.is_open === true && now - Date.parse(since) > STATUS_HOURS * 3600_000) return null;
   return p.is_open;
 }
 
@@ -88,55 +94,93 @@ export function statusLabel(p: Place): string | null {
 /** Pins everyone may see. Demo pins have made-up phone numbers, so they stay hidden. */
 const isPublic = (p: Place) => p.approved && !p.is_demo;
 
-/** All places, kept up to date live (Supabase Realtime). */
-export function usePlaces() {
-  const [places, setPlaces] = useState<Place[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+type PlacesSnapshot = { places: Place[] | null; error: string | null };
+let snap: PlacesSnapshot = { places: null, error: null };
+const listeners = new Set<(s: PlacesSnapshot) => void>();
+let activeChannel: ReturnType<typeof supabase.channel> | null = null;
+let fetching = false;
 
-  useEffect(() => {
-    let active = true;
+function emit(next: PlacesSnapshot, cache = false) {
+  snap = next;
+  if (cache && next.places) {
+    AsyncStorage.setItem(PLACES_CACHE_KEY, JSON.stringify(next.places)).catch(() => {});
+  }
+  listeners.forEach((fn) => fn(snap));
+}
 
-    supabase
-      .from('places')
-      .select('*')
-      .eq('approved', true)
-      .eq('is_demo', false)
-      .order('name')
-      .returns<Place[]>()
-      .then(({ data, error: e }) => {
-        if (!active) return;
-        if (e) setError(friendlyError(e));
-        else {
-          setError(null);
-          setPlaces(data ?? []);
-        }
-      });
+function loadPlaces() {
+  if (fetching) return;
+  fetching = true;
+  supabase
+    .from('places')
+    .select('*')
+    .eq('approved', true)
+    .eq('is_demo', false)
+    .order('name')
+    .returns<Place[]>()
+    .then(({ data, error: e }) => {
+      fetching = false;
+      if (e) emit({ ...snap, error: friendlyError(e) });
+      else emit({ places: data ?? [], error: null }, true);
+    });
+}
 
-    const channel = supabase
+function startPlacesSync() {
+  if (snap.places === null) {
+    AsyncStorage.getItem(PLACES_CACHE_KEY)
+      .then((raw) => {
+        if (!raw || snap.places !== null) return;
+        const parsed = JSON.parse(raw) as Place[];
+        if (Array.isArray(parsed) && parsed.length > 0) emit({ places: parsed, error: null });
+      })
+      .catch(() => {});
+    loadPlaces();
+  }
+  if (activeChannel) return;
+  try {
+    activeChannel = supabase
       .channel('places-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'places' }, (payload) => {
-        setPlaces((cur) => {
-          const list = cur ?? [];
-          if (payload.eventType === 'DELETE') return list.filter((p) => p.id !== (payload.old as Place).id);
-          const row = payload.new as Place;
-          if (!isPublic(row)) return list.filter((p) => p.id !== row.id);
-          const exists = list.some((p) => p.id === row.id);
-          return exists ? list.map((p) => (p.id === row.id ? row : p)) : [...list, row];
-        });
+        const list = snap.places ?? [];
+        if (payload.eventType === 'DELETE') {
+          emit({ ...snap, places: list.filter((p) => p.id !== (payload.old as Place).id) }, true);
+          return;
+        }
+        const row = payload.new as Place;
+        if (!isPublic(row)) {
+          emit({ ...snap, places: list.filter((p) => p.id !== row.id) }, true);
+          return;
+        }
+        const exists = list.some((p) => p.id === row.id);
+        emit({ ...snap, places: exists ? list.map((p) => (p.id === row.id ? row : p)) : [...list, row] }, true);
       })
       .subscribe();
+  } catch {}
+}
 
+/** All places, kept up to date live (shared Supabase Realtime subscription). */
+export function usePlaces() {
+  const [state, setState] = useState<PlacesSnapshot>(snap);
+
+  useEffect(() => {
+    listeners.add(setState);
+    setState(snap);
+    startPlacesSync();
     return () => {
-      active = false;
-      supabase.removeChannel(channel);
+      listeners.delete(setState);
+      if (listeners.size === 0 && activeChannel) {
+        supabase.removeChannel(activeChannel);
+        activeChannel = null;
+      }
     };
-  }, [reloadKey]);
+  }, []);
 
-  return { places, error, reload: () => setReloadKey((k) => k + 1) };
+  return { places: state.places, error: state.error, reload: loadPlaces };
 }
 
 export type Ratings = Record<number, { stars: number; ratings: number }>;
+
+export type PlaceStats = Record<number, { avgReplyMin: number | null; gcashAccepted: boolean }>;
 
 /** Average stars for each place. Says nothing about who rated. */
 export async function getRatings(): Promise<Ratings> {
@@ -144,6 +188,18 @@ export async function getRatings(): Promise<Ratings> {
   if (error) throw error;
   return Object.fromEntries(
     ((data ?? []) as { place_id: number; stars: number; ratings: number }[]).map((r) => [r.place_id, { stars: Number(r.stars), ratings: Number(r.ratings) }]),
+  );
+}
+
+/** Public reply speed & GCash acceptance per place. */
+export async function getPlaceStats(): Promise<PlaceStats> {
+  const { data, error } = await supabase.rpc('place_stats');
+  if (error) throw error;
+  return Object.fromEntries(
+    ((data ?? []) as { place_id: number; avg_reply_min: number | null; gcash_accepted: boolean }[]).map((r) => [
+      r.place_id,
+      { avgReplyMin: r.avg_reply_min, gcashAccepted: !!r.gcash_accepted },
+    ]),
   );
 }
 
@@ -160,7 +216,10 @@ export async function savePlace(input: PlaceInput, id?: number) {
   if (error) throw error;
 }
 
-export async function patchPlace(id: number, patch: Partial<Pick<Place, 'is_open' | 'approved' | 'lat' | 'lng'>>) {
+export async function patchPlace(
+  id: number,
+  patch: Partial<Pick<Place, 'is_open' | 'is_busy' | 'status_note' | 'approved' | 'lat' | 'lng'>>,
+) {
   const { data, error } = await supabase.from('places').update(patch).eq('id', id).select('*').single<Place>();
   if (error) throw error;
   return data;
@@ -183,9 +242,23 @@ export async function deletePlace(id: number) {
   if (error) throw error;
 }
 
+export type PlaceReview = { id: number; rating: number; review: string; created_at: string };
+
+/** Recent anonymized reviews for a place (returns [] cleanly if 0013 isn't applied yet). */
+export async function getPlaceReviews(placeId: number): Promise<PlaceReview[]> {
+  const { data, error } = await supabase.rpc('place_reviews', { target_place: placeId });
+  if (error) return [];
+  return (data ?? []) as PlaceReview[];
+}
+
 export function callPlace(phone: string | null) {
   const number = phone?.replace(/[^\d+]/g, '');
   if (number) Linking.openURL(`tel:${number}`);
+}
+
+export function smsPlace(phone: string | null) {
+  const number = phone?.replace(/[^\d+]/g, '');
+  if (number) Linking.openURL(`sms:${number}`);
 }
 
 /** Distance in km between two points (haversine). */
@@ -200,6 +273,12 @@ export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; ln
 
 export function formatDistance(km: number) {
   return km < 1 ? `${Math.round(km * 1000)} m away` : `${km.toFixed(km < 10 ? 1 : 0)} km away`;
+}
+
+/** Rough travel time on Siargao roads (~25 km/h). */
+export function formatEta(km: number) {
+  const mins = Math.max(2, Math.round((km / 25) * 60));
+  return mins >= 60 ? `~${Math.round(mins / 60)} hr` : `~${mins} min`;
 }
 
 /** Opens turn-by-turn directions in Google Maps (free, no API key needed). */

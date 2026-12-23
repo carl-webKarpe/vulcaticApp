@@ -1,102 +1,146 @@
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '@/lib/theme';
 
-import { IslandScene } from './IslandScene';
-
 const native = Platform.OS !== 'web';
 
-/** Plays once each time the app is opened (about 2.5 seconds). The app loads underneath; tap to skip. */
-export function Intro({ play }: { play: boolean }) {
+/**
+ * Sleek motion-graphic splash screen (about 2.2s):
+ * Expanding radar rings, crisp emblem reveal, staggered brand typography,
+ * and a subtle progress sweep. Tap anywhere to skip.
+ */
+export function Intro({ play, onFinish }: { play: boolean; onFinish?: () => void }) {
   const t = useTheme();
-  const { width } = useWindowDimensions();
   const [done, setDone] = useState(false);
-  const roll = useRef(new Animated.Value(0)).current;
-  const gecko = useRef(new Animated.Value(0)).current;
+
+  const finish = () => {
+    setDone(true);
+    onFinish?.();
+  };
+
+  const ring1 = useRef(new Animated.Value(0)).current;
+  const ring2 = useRef(new Animated.Value(0)).current;
+  const badge = useRef(new Animated.Value(0)).current;
   const words = useRef(new Animated.Value(0)).current;
+  const bar = useRef(new Animated.Value(0)).current;
   const cover = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     if (!play) return;
     let active = true;
-    const to = (value: Animated.Value, toValue: number, duration: number, delay = 0) =>
-      Animated.timing(value, { toValue, duration, delay, easing: Easing.out(Easing.cubic), useNativeDriver: native });
+
+    const timing = (value: Animated.Value, toValue: number, duration: number, delay = 0, easing = Easing.out(Easing.cubic)) =>
+      Animated.timing(value, { toValue, duration, delay, easing, useNativeDriver: native });
 
     AccessibilityInfo.isReduceMotionEnabled()
       .catch(() => false)
       .then((calm) => {
         if (!active) return;
-        if (calm) [roll, gecko, words].forEach((v) => v.setValue(1));
+        if (calm) {
+          [badge, words, bar].forEach((v) => v.setValue(1));
+          timing(cover, 0, 280, 650).start(() => active && finish());
+          return;
+        }
+
         Animated.sequence([
-          ...(calm
-            ? []
-            : [
-                to(roll, 1, 800),
-                Animated.parallel([
-                  // Not a spring: springs settle slowly and would hold people at the intro.
-                  Animated.timing(gecko, { toValue: 1, duration: 550, easing: Easing.out(Easing.back(1.8)), useNativeDriver: native }),
-                  to(words, 1, 400, 200),
-                ]),
-              ]),
-          to(cover, 0, 300, calm ? 700 : 500),
-        ]).start(() => active && setDone(true));
+          Animated.parallel([
+            timing(badge, 1, 520, 0, Easing.out(Easing.back(1.35))),
+            timing(ring1, 1, 1300, 120, Easing.out(Easing.quad)),
+            timing(ring2, 1, 1300, 380, Easing.out(Easing.quad)),
+            timing(words, 1, 460, 240),
+            timing(bar, 1, 1350, 200, Easing.inOut(Easing.cubic)),
+          ]),
+          timing(cover, 0, 320, 350, Easing.in(Easing.cubic)),
+        ]).start(() => active && finish());
       });
+
     return () => {
       active = false;
-      [roll, gecko, words, cover].forEach((v) => v.stopAnimation());
+      [ring1, ring2, badge, words, bar, cover].forEach((v) => v.stopAnimation());
     };
-  }, [play, roll, gecko, words, cover]);
+  }, [play, ring1, ring2, badge, words, bar, cover]);
 
   if (done) return null;
 
-  const tire = {
-    transform: [
-      { translateX: roll.interpolate({ inputRange: [0, 1], outputRange: [-width / 2 - 80, 0] }) },
-      { rotate: roll.interpolate({ inputRange: [0, 1], outputRange: ['-540deg', '0deg'] }) },
-    ],
-  };
+  const pulseStyle = (v: Animated.Value) => ({
+    opacity: v.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0, 0.42, 0] }),
+    transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.85, 2.3] }) }],
+  });
 
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, { opacity: cover }]}>
-      <Pressable style={styles.fill} onPress={() => setDone(true)} accessibilityRole="button" accessibilityLabel="Vulcatic. Tap to skip the intro.">
-        <View style={styles.center}>
-          <IslandScene />
+    <Animated.View style={[StyleSheet.absoluteFill, { opacity: cover, zIndex: 50 }]}>
+      <Pressable
+        style={styles.fill}
+        onPress={finish}
+        accessibilityRole="button"
+        accessibilityLabel="Vulcatic. Tap to skip the intro."
+      >
+        <LinearGradient colors={t.hero} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={styles.fill}>
+          {/* Subtle decorative ambient circles */}
+          <View style={[styles.ambient, styles.ambientTop]} />
+          <View style={[styles.ambient, styles.ambientBottom]} />
 
-          <View style={styles.stage}>
+          <View style={styles.center}>
+            <View style={styles.stage}>
+              <Animated.View style={[styles.radarRing, { borderColor: '#34D399' }, pulseStyle(ring1)]} />
+              <Animated.View style={[styles.radarRing, { borderColor: t.sun }, pulseStyle(ring2)]} />
+
+              <Animated.View
+                style={[
+                  styles.badgeOuter,
+                  {
+                    opacity: badge.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1] }),
+                    transform: [
+                      { scale: badge.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) },
+                      { translateY: badge.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) },
+                    ],
+                  },
+                ]}
+              >
+                <View style={styles.badgeInner}>
+                  <Image source={require('@/assets/images/gecko-head.png')} style={styles.emblem} contentFit="contain" />
+                </View>
+                <View style={[styles.liveDot, { backgroundColor: t.sun }]} />
+              </Animated.View>
+            </View>
+
             <Animated.View
               style={[
-                styles.gecko,
+                styles.words,
                 {
-                  opacity: gecko.interpolate({ inputRange: [0, 0.3], outputRange: [0, 1], extrapolate: 'clamp' }),
-                  transform: [
-                    { translateY: gecko.interpolate({ inputRange: [0, 1], outputRange: [70, 0] }) },
-                    { scale: gecko.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) },
-                  ],
+                  opacity: words,
+                  transform: [{ translateY: words.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }],
                 },
               ]}
             >
-              <Image source={require('@/assets/images/gecko.png')} style={StyleSheet.absoluteFill} contentFit="contain" />
-            </Animated.View>
+              <Text style={styles.name}>Vulcatic</Text>
+              <Text style={styles.tagline}>Roadside help, right where you are</Text>
 
-            <Animated.View style={[styles.tire, tire]}>
-              <View style={styles.rim}>
-                <View style={styles.spoke} />
-                <View style={[styles.spoke, { transform: [{ rotate: '60deg' }] }]} />
-                <View style={[styles.spoke, { transform: [{ rotate: '120deg' }] }]} />
-                <View style={[styles.hub, { backgroundColor: t.sun }]} />
+              <View style={styles.track}>
+                <Animated.View
+                  style={[
+                    styles.trackFill,
+                    {
+                      backgroundColor: t.sun,
+                      transform: [
+                        {
+                          translateX: bar.interpolate({ inputRange: [0, 1], outputRange: [-120, 0] }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
               </View>
             </Animated.View>
           </View>
 
-          <Animated.View
-            style={{ ...styles.words, opacity: words, transform: [{ translateY: words.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }] }}
-          >
-            <Text style={styles.name}>Vulcatic</Text>
-            <Text style={[styles.tagline, { color: '#3DEB8B' }]}>Flat tire? Help is near.</Text>
-          </Animated.View>
-        </View>
+          <View style={styles.footer}>
+            <Text style={styles.skip}>Tap anywhere to continue</Text>
+          </View>
+        </LinearGradient>
       </Pressable>
     </Animated.View>
   );
@@ -104,25 +148,63 @@ export function Intro({ play }: { play: boolean }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  // Navy panel on purpose in both modes: the name must read well on the bright sky.
-  words: { backgroundColor: '#0B1F2D', borderRadius: 28, paddingHorizontal: 28, paddingVertical: 14 },
-  stage: { width: 240, height: 300, alignItems: 'center', justifyContent: 'flex-end', marginBottom: 24 },
-  gecko: { position: 'absolute', top: 0, width: 160, height: 230 },
-  tire: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: '#0B1F22',
-    borderWidth: 5,
-    borderStyle: 'dashed',
-    borderColor: '#4A6367',
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
+  ambient: { position: 'absolute', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.06)' },
+  ambientTop: { width: 320, height: 320, top: -110, right: -90 },
+  ambientBottom: { width: 260, height: 260, bottom: -90, left: -80 },
+  stage: { width: 160, height: 160, alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
+  radarRing: {
+    position: 'absolute',
+    width: 112,
+    height: 112,
+    borderRadius: 56,
+    borderWidth: 2,
+  },
+  badgeOuter: {
+    width: 112,
+    height: 112,
+    borderRadius: 34,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    padding: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+  },
+  badgeInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 26,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rim: { width: 66, height: 66, borderRadius: 33, backgroundColor: '#DDE9EA', alignItems: 'center', justifyContent: 'center' },
-  spoke: { position: 'absolute', width: 6, height: 62, borderRadius: 3, backgroundColor: '#7F9A9E' },
-  hub: { width: 22, height: 22, borderRadius: 11 },
-  name: { color: '#FFFFFF', fontSize: 46, fontWeight: '900', textAlign: 'center', letterSpacing: 0.5 },
-  tagline: { fontSize: 18, fontWeight: '700', textAlign: 'center', marginTop: 4 },
+  emblem: { width: 64, height: 64 },
+  liveDot: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 3,
+    borderColor: '#0A3829',
+  },
+  words: { alignItems: 'center' },
+  name: { color: '#FFFFFF', fontSize: 40, fontWeight: '900', letterSpacing: -0.6 },
+  tagline: { color: 'rgba(255,255,255,0.86)', fontSize: 16, fontWeight: '600', marginTop: 6, textAlign: 'center' },
+  track: {
+    width: 120,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    overflow: 'hidden',
+    marginTop: 22,
+  },
+  trackFill: { width: '100%', height: '100%', borderRadius: 2 },
+  footer: { paddingBottom: 36, alignItems: 'center' },
+  skip: { color: 'rgba(255,255,255,0.6)', fontSize: 13, fontWeight: '600', letterSpacing: 0.2 },
 });
